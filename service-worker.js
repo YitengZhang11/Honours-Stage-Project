@@ -1,5 +1,5 @@
-const CACHE_NAME = "fitplan-pwa-p3-v2";
-const APP_FILES = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest"];
+const CACHE_NAME = "fitplan-pwa-p4-v1";
+const APP_FILES = ["./", "./index.html", "./styles.css?v=p4", "./app.js?v=p4", "./manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_FILES)));

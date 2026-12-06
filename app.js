@@ -29,7 +29,7 @@ function esc(value) { return String(value ?? "").replace(/[&<>"']/g, function (c
 function localDate(date) { const d = date || new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"), String(d.getDate()).padStart(2,"0")].join("-"); }
 function formatDate(value) { if (!value) return ""; return new Date(value + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }); }
 function mondayStart(date) { const d = new Date(date); d.setHours(0,0,0,0); d.setDate(d.getDate() - ((d.getDay()+6)%7)); return d; }
-function currentWeekLogs() { const start = mondayStart(new Date()); return db.logs.filter(log => new Date(log.date + "T12:00:00") >= start); }
+function currentWeekLogs() { const start = localDate(mondayStart(new Date())); const today = localDate(); return db.logs.filter(log => log.date >= start && log.date <= today); }
 function planName(planId) { const plan = db.plans.find(item => item.id === planId); return plan ? plan.exerciseName + " · " + plan.day : "Independent workout"; }
 function exerciseName(id) { const item = exercises.find(ex => ex.id === id); return item ? item.name : "Exercise"; }
 function setStatus(id, text, kind) { const node = byId(id); if (node) { node.textContent = text; node.className = "form-status" + (kind ? " " + kind : ""); } }
@@ -65,7 +65,7 @@ async function handleAuth(event) {
       if (db.account) throw new Error("This device already has a demo account. Log in or delete its local data first.");
       const salt = crypto.getRandomValues(new Uint8Array(16));
       db.account = { username: username, salt: bytesToBase64(salt), digest: await passwordDigest(password, salt) };
-      db.profile = { name: byId("auth-name").value.trim(), age: "", height: "", weight: "", goal: "" };
+      db.profile = { name: byId("auth-name").value.trim(), age: "", height: "", weight: "", goal: "", fitnessLevel: "Beginner" };
       db.plans = []; db.logs = []; db.goal = 3; db.reminders = []; saveData();
     } else {
       if (!db.account || db.account.username !== username) throw new Error("No matching local account was found on this device.");
@@ -78,7 +78,7 @@ async function handleAuth(event) {
 function fillProfile() {
   byId("profile-name").value = db.profile.name || ""; byId("profile-age").value = db.profile.age || "";
   byId("profile-height").value = db.profile.height || ""; byId("profile-weight").value = db.profile.weight || "";
-  byId("profile-goal").value = db.profile.goal || ""; byId("goal-target").value = String(db.goal || 3);
+  byId("profile-goal").value = db.profile.goal || ""; byId("profile-level").value = db.profile.fitnessLevel || "Beginner"; byId("goal-target").value = String(db.goal || 3);
 }
 function switchView(name) {
   document.querySelectorAll(".app-view").forEach(view => { view.hidden = view.id !== "view-" + name; });
@@ -125,8 +125,23 @@ function renderReminders() {
 }
 function renderDashboard() {
   byId("today-label").textContent = new Date().toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"});
-  byId("weekly-count").textContent = String(currentWeekLogs().length); renderGoal(); drawChart();
+  byId("weekly-count").textContent = String(currentWeekLogs().length); renderGoal(); drawChart(); renderInsights(); renderRecommendations();
 }
+function renderInsights() {
+  const now=new Date();const weekStart=mondayStart(now);const previousStart=new Date(weekStart);previousStart.setDate(previousStart.getDate()-7);
+  const previousCount=db.logs.filter(log=>{const date=new Date(log.date+"T12:00:00");return date>=previousStart&&date<weekStart;}).length;
+  const recentStart=new Date(now);recentStart.setDate(recentStart.getDate()-27);const firstDay=localDate(recentStart);const today=localDate(now);
+  const recentLogs=db.logs.filter(log=>log.date>=firstDay&&log.date<=today);
+  const totalMinutes=recentLogs.reduce((sum,log)=>sum+(Number(log.duration)||0),0);const groups={};
+  recentLogs.forEach(log=>{const ex=exercises.find(item=>item.id===log.exerciseId);if(ex)groups[ex.group]=(groups[ex.group]||0)+1;});
+  const topGroup=Object.entries(groups).sort((a,b)=>b[1]-a[1])[0];const delta=currentWeekLogs().length-previousCount;
+  byId("insight-summary").innerHTML="<div class=\"insight-metric\"><strong>"+recentLogs.length+"</strong><span>sessions in 28 days</span></div><div class=\"insight-metric\"><strong>"+totalMinutes+"</strong><span>training minutes</span></div><div class=\"insight-metric\"><strong>"+(topGroup?esc(topGroup[0]):"—")+"</strong><span>most logged focus</span></div>";
+  byId("insight-note").textContent=recentLogs.length?(delta>0?"You logged "+delta+" more session(s) this week than last week.":delta<0?"You logged "+Math.abs(delta)+" fewer session(s) this week than last week.":"Your weekly session count matches last week.")+" These summaries describe your log history, not your health.":"Log a few sessions to see comparisons and training patterns here.";
+}
+function recommendationFocus(){const goal=(db.profile.goal||"").toLowerCase();if(/cardio|endurance|stamina|fitness|weight|跑|耐力|心肺/.test(goal))return "Cardio";if(/core|腹|核心/.test(goal))return "Core";if(/mobil|flex|stretch|mobility|灵活|柔韧/.test(goal))return "Mobility";if(/strength|muscle|build|力量|肌肉/.test(goal))return "Strength";return "Strength";}
+function renderRecommendations(){const level=db.profile.fitnessLevel||"Beginner";const focus=recommendationFocus();const cutoff=new Date();cutoff.setDate(cutoff.getDate()-14);const fromDay=localDate(cutoff);const today=localDate();const recent=new Set(db.logs.filter(log=>log.date>=fromDay&&log.date<=today).map(log=>log.exerciseId));const ranked=exercises.map(ex=>({ex,score:(ex.level===level?3:ex.level==="Beginner"?1:0)+(ex.group===focus?3:0)+(recent.has(ex.id)?-2:1)})).sort((a,b)=>b.score-a.score);
+  byId("recommendation-note").textContent="Based on your stated goal, fitness level and exercise variety from the last 14 days. These transparent rules are not medical advice or machine learning.";
+  byId("recommendation-list").innerHTML=ranked.slice(0,3).map(({ex})=>"<article class=\"recommendation-card\"><div><span class=\"pill\">"+esc(ex.group)+"</span><h3>"+esc(ex.name)+"</h3><p>"+esc(ex.level)+" · "+esc(ex.description)+"</p><small>Suggested to match your "+esc(focus.toLowerCase())+" focus and add variety.</small></div><button class=\"button button-secondary\" type=\"button\" data-action=\"add-recommended-plan\" data-id=\""+esc(ex.id)+"\">Add to plan</button></article>").join("");}
 function renderAll() { renderPlans(); renderLibrary(byId("exercise-search").value); renderLogs(); renderReminders(); renderDashboard(); }
 function resetPlanForm() { byId("plan-form").reset(); byId("plan-id").value=""; byId("plan-form-title").textContent="Add a session"; byId("cancel-plan-edit").hidden=true; }
 function handlePlanSubmit(event) {
@@ -159,7 +174,7 @@ function editLog(id) {
   byId("log-id").value = log.id; byId("log-date").value = log.date; byId("log-plan").value = log.planId || ""; byId("log-exercise").value = log.exerciseId || ""; byId("log-sets").value = log.sets || ""; byId("log-reps").value = log.reps || ""; byId("log-load").value = log.load ?? ""; byId("log-duration").value = log.duration; byId("log-notes").value = log.notes || "";
   byId("log-submit").textContent = "Update workout"; byId("cancel-log-edit").hidden = false; switchView("log"); byId("log-form").scrollIntoView({behavior:"smooth",block:"start"});
 }
-function handleProfileSubmit(event) {event.preventDefault();db.profile={name:byId("profile-name").value.trim(),age:byId("profile-age").value,height:byId("profile-height").value,weight:byId("profile-weight").value,goal:byId("profile-goal").value.trim()};saveData();byId("welcome-name").textContent=db.profile.name;setStatus("profile-status","Profile updated on this device.","success");}
+function handleProfileSubmit(event) {event.preventDefault();db.profile={name:byId("profile-name").value.trim(),age:byId("profile-age").value,height:byId("profile-height").value,weight:byId("profile-weight").value,goal:byId("profile-goal").value.trim(),fitnessLevel:byId("profile-level").value};saveData();byId("welcome-name").textContent=db.profile.name;setStatus("profile-status","Profile updated on this device.","success");renderDashboard();}
 function handleGoalSubmit(event) {event.preventDefault();db.goal=Number(byId("goal-target").value);saveData();setStatus("goal-status","Weekly goal saved.","success");renderAll();}
 function scheduleLocalReminder(reminder) {
   const wait=new Date(reminder.when).getTime()-Date.now();if(wait<=0||wait>2147480000)return;
@@ -180,7 +195,7 @@ document.querySelectorAll("[data-go]").forEach(button=>button.addEventListener("
 byId("plan-form").addEventListener("submit",handlePlanSubmit);byId("cancel-plan-edit").addEventListener("click",resetPlanForm);
 byId("exercise-search").addEventListener("input",event=>renderLibrary(event.target.value));
 byId("log-form").addEventListener("submit",handleLogSubmit);byId("cancel-log-edit").addEventListener("click",resetLogForm);byId("log-plan").addEventListener("change",()=>{const plan=db.plans.find(p=>p.id===byId("log-plan").value);if(plan){byId("log-exercise").value=plan.exerciseId;byId("log-sets").value=plan.sets;byId("log-reps").value=plan.reps;}});byId("profile-form").addEventListener("submit",handleProfileSubmit);byId("goal-form").addEventListener("submit",handleGoalSubmit);byId("reminder-form").addEventListener("submit",handleReminderSubmit);
-document.addEventListener("click",handleActions);window.addEventListener("resize",drawChart);
+document.addEventListener("click",event=>{const button=event.target.closest("[data-action=add-recommended-plan]");if(!button)return;const ex=exercises.find(item=>item.id===button.dataset.id);if(!ex)return;const occupied=new Set(db.plans.map(plan=>plan.day));const day=weekdays.find(item=>!occupied.has(item))||weekdays[(new Date().getDay()+6)%7];db.plans.push({id:crypto.randomUUID(),day,exerciseId:ex.id,exerciseName:ex.name,sets:3,reps:10,duration:30,time:"18:00"});saveData();renderAll();switchView("plan");setStatus("plan-status",ex.name+" was added to "+day+". You can edit this session.","success");});document.addEventListener("click",handleActions);window.addEventListener("resize",drawChart);
 byId("reset-data").addEventListener("click",()=>{if(confirm("Delete all local FitPlan demo data from this browser? This cannot be undone.")){for(const timer of reminderTimers.values())clearTimeout(timer);localStorage.removeItem(DATA_KEY);sessionStorage.removeItem(SESSION_KEY);db={account:null,profile:{},plans:[],logs:[],goal:3,reminders:[]};showAuth();setAuthMode("login");setStatus("auth-status","Local demo data deleted.","success");}});
 byId("permission-button").addEventListener("click",async()=>{if(!("Notification" in window)){setStatus("reminder-status","Notifications are not supported in this browser. Try the installed Home Screen app on iPhone.","error");return;}try{const permission=await Notification.requestPermission();setStatus("reminder-status","Notification permission: "+permission+". A permission prompt alone does not confirm reminder delivery.",permission==="granted"?"success":"error");}catch(error){setStatus("reminder-status","Could not request notification permission: "+error.message,"error");}});
 function getServerBase(){const raw=byId("server-url").value.trim();if(!raw)throw new Error("Enter your HTTPS push server URL first.");const url=new URL(raw);if(url.protocol!=="https:")throw new Error("The push server must use HTTPS.");return url.href.replace(/\/$/,"");}
