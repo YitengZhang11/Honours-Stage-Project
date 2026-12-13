@@ -27,7 +27,7 @@ function saveData() { localStorage.setItem(DATA_KEY, JSON.stringify(db)); }
 function byId(id) { return document.getElementById(id); }
 function esc(value) { return String(value ?? "").replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]; }); }
 function localDate(date) { const d = date || new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"), String(d.getDate()).padStart(2,"0")].join("-"); }
-function formatDate(value) { if (!value) return ""; return new Date(value + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }); }
+function formatDate(value) { if (!value) return ""; return new Date(value + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }); }
 function mondayStart(date) { const d = new Date(date); d.setHours(0,0,0,0); d.setDate(d.getDate() - ((d.getDay()+6)%7)); return d; }
 function currentWeekLogs() { const start = localDate(mondayStart(new Date())); const today = localDate(); return db.logs.filter(log => log.date >= start && log.date <= today); }
 function planName(planId) { const plan = db.plans.find(item => item.id === planId); return plan ? plan.exerciseName + " · " + plan.day : "Independent workout"; }
@@ -113,7 +113,7 @@ function renderLogs() {
   const canvas = byId("progress-chart"); if (!canvas) return; const rect = canvas.getBoundingClientRect(); if (!rect.width) return;
   const ratio = window.devicePixelRatio || 1; canvas.width = rect.width*ratio; canvas.height = 180*ratio; const ctx = canvas.getContext("2d"); if (!ctx) return; ctx.scale(ratio,ratio);
   const days = []; const counts = []; const today = new Date();
-  for (let i=6;i>=0;i--) { const day = new Date(today); day.setDate(today.getDate()-i); const key = localDate(day); days.push(day.toLocaleDateString(undefined,{weekday:"short"})); counts.push(db.logs.filter(log => log.date === key).length); }
+  for (let i=6;i>=0;i--) { const day = new Date(today); day.setDate(today.getDate()-i); const key = localDate(day); days.push(day.toLocaleDateString("en-GB",{weekday:"short"})); counts.push(db.logs.filter(log => log.date === key).length); }
   const max = Math.max(3, ...counts); const left=24, top=12, chartHeight=125, chartWidth=rect.width-44, slot=chartWidth/7, barWidth=Math.min(28,slot*0.55);
   ctx.clearRect(0,0,rect.width,180); ctx.font="12px system-ui"; ctx.textAlign="center";
   for (let i=0;i<7;i++) { const x=left+slot*i+slot/2; const h=counts[i] ? counts[i]/max*chartHeight : 3; ctx.fillStyle=counts[i] ? "#2e806c" : "#e5ece8"; ctx.beginPath(); if(typeof ctx.roundRect === "function") ctx.roundRect(x-barWidth/2,top+chartHeight-h,barWidth,h,6); else ctx.rect(x-barWidth/2,top+chartHeight-h,barWidth,h); ctx.fill(); ctx.fillStyle="#687771"; ctx.fillText(days[i],x,164); if(counts[i]) {ctx.fillStyle="#183b32";ctx.fillText(String(counts[i]),x,top+chartHeight-h-7);} }
@@ -132,7 +132,7 @@ function renderGoal() {
   byId("goal-progress").innerHTML = '<div class="progress-track" role="progressbar" aria-label="Weekly workout goal progress" aria-valuemin="0" aria-valuemax="' + target + '" aria-valuenow="' + Math.min(completed, target) + '"><span style="width:' + percent + '%"></span></div><p>' + completed + ' of ' + target + ' workouts completed this week</p>';
 }
 function renderDashboard() {
-  byId("today-label").textContent = new Date().toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"});
+  byId("today-label").textContent = new Date().toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
   byId("weekly-count").textContent = String(currentWeekLogs().length); renderGoal(); drawChart(); renderInsights(); renderRecommendations();
 }
 function renderInsights() {
