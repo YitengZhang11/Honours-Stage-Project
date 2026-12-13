@@ -121,3 +121,18 @@ button:focus-visible, a:focus-visible { outline: 3px solid #e3b64d; outline-offs
 .recommendation-card p{margin:0;color:#718078;font-size:.85rem}
 .recommendation-card small{display:block;margin-top:.4rem;color:#75847b}
 @media(max-width:680px){.insight-grid{grid-template-columns:1fr}.recommendation-card{align-items:flex-start;flex-direction:column}}
+
+.date-picker-toggle { margin-top: .45rem; }
+.date-picker { width: min(100%, 350px); margin-top: .65rem; padding: .9rem; border: 1px solid #d8e4dc; border-radius: 16px; background: #fff; box-shadow: 0 12px 30px rgba(26, 57, 43, .12); }
+.date-picker-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .8rem; }
+.date-picker-heading strong { font-size: .95rem; }
+.date-picker-heading button { width: 2.25rem; height: 2.25rem; border: 1px solid #dce7df; border-radius: 10px; background: #f7faf7; color: #245c48; font-size: 1.2rem; }
+.calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); justify-items: center; gap: .2rem; }
+.calendar-weekdays { margin-bottom: .35rem; color: #74837b; font-size: .72rem; font-weight: 700; }
+.calendar-weekdays span { padding: .35rem 0; }
+.calendar-day, .calendar-empty { width: 2.25rem; height: 2.25rem; display: grid; place-items: center; }
+.calendar-day { border: 0; border-radius: 50%; background: transparent; color: #1c352c; font-size: .86rem; }
+.calendar-day:hover { background: #edf5ef; }
+.calendar-day.is-selected { background: #26745b; color: #fff; font-weight: 800; }
+.time-select-row { margin-top: .2rem; }
+@media (max-width: 480px) { .date-picker { width: 100%; } .calendar-day, .calendar-empty { width: 2rem; height: 2rem; } }
