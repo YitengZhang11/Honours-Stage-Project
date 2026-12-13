@@ -111,17 +111,25 @@ function renderLogs() {
   byId("log-list").innerHTML = logs.length ? logs.map(log => '<article class="list-item"><div><strong>' + esc(formatDate(log.date)) + " · " + esc(log.title) + "</strong><p>" + esc(log.duration) + " min" + (log.sets && log.reps ? " · " + esc(log.sets) + " × " + esc(log.reps) + " reps" : "") + (log.load !== "" && log.load != null ? " · " + esc(log.load) + " kg" : "") + (log.notes ? " · " + esc(log.notes) : "") + '</p></div><div class="item-actions"><button class="text-button" data-action="edit-log" data-id="' + esc(log.id) + '" type="button">Edit</button><button class="text-button danger-text" data-action="delete-log" data-id="' + esc(log.id) + '" type="button">Delete</button></div></article>').join("") : '<p class="empty-state">Your completed sessions will appear here.</p>';
 }function drawChart() {
   const canvas = byId("progress-chart"); if (!canvas) return; const rect = canvas.getBoundingClientRect(); if (!rect.width) return;
-  const ratio = window.devicePixelRatio || 1; canvas.width = rect.width*ratio; canvas.height = 180*ratio; const ctx = canvas.getContext("2d"); ctx.scale(ratio,ratio);
+  const ratio = window.devicePixelRatio || 1; canvas.width = rect.width*ratio; canvas.height = 180*ratio; const ctx = canvas.getContext("2d"); if (!ctx) return; ctx.scale(ratio,ratio);
   const days = []; const counts = []; const today = new Date();
   for (let i=6;i>=0;i--) { const day = new Date(today); day.setDate(today.getDate()-i); const key = localDate(day); days.push(day.toLocaleDateString(undefined,{weekday:"short"})); counts.push(db.logs.filter(log => log.date === key).length); }
   const max = Math.max(3, ...counts); const left=24, top=12, chartHeight=125, chartWidth=rect.width-44, slot=chartWidth/7, barWidth=Math.min(28,slot*0.55);
   ctx.clearRect(0,0,rect.width,180); ctx.font="12px system-ui"; ctx.textAlign="center";
-  for (let i=0;i<7;i++) { const x=left+slot*i+slot/2; const h=counts[i] ? counts[i]/max*chartHeight : 3; ctx.fillStyle=counts[i] ? "#2e806c" : "#e5ece8"; ctx.beginPath(); ctx.roundRect(x-barWidth/2,top+chartHeight-h,barWidth,h,6); ctx.fill(); ctx.fillStyle="#687771"; ctx.fillText(days[i],x,164); if(counts[i]) {ctx.fillStyle="#183b32";ctx.fillText(String(counts[i]),x,top+chartHeight-h-7);} }
+  for (let i=0;i<7;i++) { const x=left+slot*i+slot/2; const h=counts[i] ? counts[i]/max*chartHeight : 3; ctx.fillStyle=counts[i] ? "#2e806c" : "#e5ece8"; ctx.beginPath(); if(typeof ctx.roundRect === "function") ctx.roundRect(x-barWidth/2,top+chartHeight-h,barWidth,h,6); else ctx.rect(x-barWidth/2,top+chartHeight-h,barWidth,h); ctx.fill(); ctx.fillStyle="#687771"; ctx.fillText(days[i],x,164); if(counts[i]) {ctx.fillStyle="#183b32";ctx.fillText(String(counts[i]),x,top+chartHeight-h-7);} }
   byId("chart-caption").textContent = counts.reduce((sum,n)=>sum+n,0) ? "Completed sessions in the last seven days." : "No sessions logged in the last seven days yet.";
 }
 function renderReminders() {
   db.reminders = db.reminders.filter(r => !r.cancelled);
   byId("reminder-list").innerHTML = db.reminders.length ? db.reminders.slice().sort((a,b)=>a.when.localeCompare(b.when)).map(r => "<article class=\"list-item\"><div><strong>" + esc(new Date(r.when).toLocaleString()) + "</strong><p>" + esc(r.message) + (r.fired ? " · sent while app was open" : new Date(r.when)<new Date() ? " · time passed while app was closed" : "") + "</p></div>" + (r.fired || new Date(r.when)<new Date() ? "" : "<button class=\"text-button danger-text\" data-action=\"cancel-reminder\" data-id=\""+esc(r.id)+"\" type=\"button\">Cancel</button>") + "</article>").join("") : "<p class=\"empty-state\">No reminders scheduled.</p>";
+}
+function renderGoal() {
+  const completed = currentWeekLogs().length;
+  const target = Math.max(1, Math.min(14, Number(db.goal) || 3));
+  const percent = Math.min(100, Math.round((completed / target) * 100));
+  byId("goal-count").textContent = completed + " / " + target;
+  byId("goal-foot").textContent = completed >= target ? "Weekly target reached" : (target - completed) + " more session" + (target - completed === 1 ? "" : "s") + " to reach your goal";
+  byId("goal-progress").innerHTML = '<div class="progress-track" role="progressbar" aria-label="Weekly workout goal progress" aria-valuemin="0" aria-valuemax="' + target + '" aria-valuenow="' + Math.min(completed, target) + '"><span style="width:' + percent + '%"></span></div><p>' + completed + ' of ' + target + ' workouts completed this week</p>';
 }
 function renderDashboard() {
   byId("today-label").textContent = new Date().toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"});
