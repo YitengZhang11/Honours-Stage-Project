@@ -29,6 +29,47 @@ function esc(value) { return String(value ?? "").replace(/[&<>"']/g, function (c
 function localDate(date) { const d = date || new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"), String(d.getDate()).padStart(2,"0")].join("-"); }
 function displayInputDate(value) { const [year, month, day] = value.split("-"); return day + "/" + month + "/" + year; }
 function parseInputDate(value) { const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec((value || "").trim()); if (!match) return ""; const day = Number(match[1]), month = Number(match[2]), year = Number(match[3]); const check = new Date(Date.UTC(year, month - 1, day)); if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return ""; return year + "-" + match[2] + "-" + match[1]; }
+const pickerMonths = {};
+function renderDatePicker(inputId) {
+  const picker = byId(inputId + "-picker");
+  const selected = parseInputDate(byId(inputId).value);
+  const current = pickerMonths[inputId] || (selected ? new Date(selected + "T12:00:00") : new Date());
+  const month = new Date(current.getFullYear(), current.getMonth(), 1);
+  pickerMonths[inputId] = month;
+  const year = month.getFullYear(), monthIndex = month.getMonth();
+  const monthName = month.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  const firstOffset = (month.getDay() + 6) % 7;
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const weekdayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  let content = '<div class="date-picker-heading"><button type="button" data-calendar-prev="' + inputId + '" aria-label="Previous month">‹</button><strong>' + monthName + '</strong><button type="button" data-calendar-next="' + inputId + '" aria-label="Next month">›</button></div>';
+  content += '<div class="calendar-grid calendar-weekdays">' + weekdayNames.map(day => '<span>' + day + '</span>').join("") + '</div><div class="calendar-grid calendar-days">';
+  for (let cell = 0; cell < 42; cell++) {
+    const dayNumber = cell - firstOffset + 1;
+    if (dayNumber < 1 || dayNumber > daysInMonth) { content += '<span class="calendar-empty"></span>'; continue; }
+    const iso = year + "-" + String(monthIndex + 1).padStart(2, "0") + "-" + String(dayNumber).padStart(2, "0");
+    const active = iso === selected ? " is-selected" : "";
+    content += '<button type="button" class="calendar-day' + active + '" data-calendar-date="' + iso + '" aria-label="' + dayNumber + ' ' + monthName + '" aria-pressed="' + (iso === selected) + '">' + dayNumber + '</button>';
+  }
+  picker.innerHTML = content + '</div>';
+  picker.hidden = false;
+  const toggle = document.querySelector('[data-date-picker="' + inputId + '"]');
+  if (toggle) toggle.setAttribute("aria-expanded", "true");
+}
+function renderTimeOptions() {
+  byId("reminder-time-hour").innerHTML = Array.from({length: 24}, (_, hour) => { const value = String(hour).padStart(2, "0"); return '<option value="' + value + '">' + value + '</option>'; }).join("");
+  byId("reminder-time-minute").innerHTML = Array.from({length: 60}, (_, minute) => { const value = String(minute).padStart(2, "0"); return '<option value="' + value + '">' + value + '</option>'; }).join("");
+}
+document.addEventListener("click", event => {
+  const toggle = event.target.closest("[data-date-picker]");
+  if (toggle) { const id = toggle.dataset.datePicker; const picker = byId(id + "-picker"); if (picker.hidden) renderDatePicker(id); else { picker.hidden = true; toggle.setAttribute("aria-expanded", "false"); } return; }
+  const previous = event.target.closest("[data-calendar-prev]");
+  if (previous) { const id = previous.dataset.calendarPrev; const current = pickerMonths[id] || new Date(); pickerMonths[id] = new Date(current.getFullYear(), current.getMonth() - 1, 1); renderDatePicker(id); return; }
+  const next = event.target.closest("[data-calendar-next]");
+  if (next) { const id = next.dataset.calendarNext; const current = pickerMonths[id] || new Date(); pickerMonths[id] = new Date(current.getFullYear(), current.getMonth() + 1, 1); renderDatePicker(id); return; }
+  const day = event.target.closest("[data-calendar-date]");
+  if (day) { const picker = day.closest(".date-picker"); const id = picker.id.replace("-picker", ""); byId(id).value = displayInputDate(day.dataset.calendarDate); picker.hidden = true; const toggle = document.querySelector('[data-date-picker="' + id + '"]'); if (toggle) toggle.setAttribute("aria-expanded", "false"); byId(id).dispatchEvent(new Event("change", {bubbles:true})); return; }
+  if (!event.target.closest(".date-picker")) { document.querySelectorAll(".date-picker").forEach(picker => { picker.hidden = true; }); document.querySelectorAll("[data-date-picker]").forEach(button => button.setAttribute("aria-expanded", "false")); }
+});
 function formatDate(value) { if (!value) return ""; return new Date(value + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }); }
 function mondayStart(date) { const d = new Date(date); d.setHours(0,0,0,0); d.setDate(d.getDate() - ((d.getDay()+6)%7)); return d; }
 function currentWeekLogs() { const start = localDate(mondayStart(new Date())); const today = localDate(); return db.logs.filter(log => log.date >= start && log.date <= today); }
@@ -193,9 +234,9 @@ function scheduleLocalReminder(reminder) {
   const timer=setTimeout(async function(){const current=db.reminders.find(r=>r.id===reminder.id);if(!current||current.cancelled)return;current.fired=true;saveData();const message=current.message;setStatus("reminder-status","Reminder due: "+message,"success");if("Notification" in window&&Notification.permission==="granted"){try{if("serviceWorker" in navigator){const reg=await navigator.serviceWorker.ready;await reg.showNotification("FitPlan workout reminder",{body:message,icon:"./icon-192.png",badge:"./icon-192.png",tag:"fitplan-"+current.id});}else new Notification("FitPlan workout reminder",{body:message});}catch(error){setStatus("reminder-status","Reminder due, but the browser could not display a notification: "+error.message,"error");}}renderReminders();renderDashboard();},wait);
   reminderTimers.set(reminder.id,timer);
 }
-function handleReminderSubmit(event) {event.preventDefault();const date=parseInputDate(byId("reminder-date").value);const time=byId("reminder-time").value.trim();const when=date&&/^([01]\d|2[0-3]):[0-5]\d$/.test(time)?new Date(date+"T"+time):new Date(NaN);if(!Number.isFinite(when.getTime())||when<=new Date()){setStatus("reminder-status","Enter a valid future date as DD/MM/YYYY and time as HH:MM.","error");return;}const reminder={id:crypto.randomUUID(),when:when.toISOString(),message:byId("reminder-message").value.trim(),fired:false};db.reminders.push(reminder);saveData();scheduleLocalReminder(reminder);byId("reminder-form").reset();byId("reminder-message").value="Time for your planned workout!";setInitialDates();setStatus("reminder-status","Reminder saved. It can fire while this app is open; background delivery needs Web Push.","success");renderReminders();}
+function handleReminderSubmit(event) {event.preventDefault();const date=parseInputDate(byId("reminder-date").value);const time=byId("reminder-time-hour").value+":"+byId("reminder-time-minute").value;const when=date&&/^([01]\d|2[0-3]):[0-5]\d$/.test(time)?new Date(date+"T"+time):new Date(NaN);if(!Number.isFinite(when.getTime())||when<=new Date()){setStatus("reminder-status","Enter a valid future date as DD/MM/YYYY and time as HH:MM.","error");return;}const reminder={id:crypto.randomUUID(),when:when.toISOString(),message:byId("reminder-message").value.trim(),fired:false};db.reminders.push(reminder);saveData();scheduleLocalReminder(reminder);byId("reminder-form").reset();byId("reminder-message").value="Time for your planned workout!";setInitialDates();setStatus("reminder-status","Reminder saved. It can fire while this app is open; background delivery needs Web Push.","success");renderReminders();}
 function restoreReminderTimers(){db.reminders.forEach(reminder=>{if(!reminder.fired&&!reminder.cancelled&&new Date(reminder.when)>new Date())scheduleLocalReminder(reminder);});}
-function handleActions(event) {const button=event.target.closest("[data-action]");if(!button)return;const id=button.dataset.id;switch(button.dataset.action){case "edit-plan":editPlan(id);break;case "delete-plan":if(confirm("Delete this planned session? Existing workout records will remain.")){db.plans=db.plans.filter(p=>p.id!==id);saveData();renderAll();}break;case "edit-log":editLog(id);break;case "delete-log":if(confirm("Delete this workout record?")){db.logs=db.logs.filter(log=>log.id!==id);saveData();renderAll();}break;case "cancel-reminder":if(confirm("Cancel this reminder?")){const timer=reminderTimers.get(id);if(timer)clearTimeout(timer);db.reminders=db.reminders.filter(r=>r.id!==id);saveData();renderReminders();}break;}}function setInitialDates(){byId("log-date").value=displayInputDate(localDate());const future=new Date(Date.now()+3600000);future.setMinutes(0,0,0);future.setHours(future.getHours()+1);byId("reminder-date").value=displayInputDate(localDate(future));byId("reminder-time").value=String(future.getHours()).padStart(2,"0")+":"+String(future.getMinutes()).padStart(2,"0");}
+function handleActions(event) {const button=event.target.closest("[data-action]");if(!button)return;const id=button.dataset.id;switch(button.dataset.action){case "edit-plan":editPlan(id);break;case "delete-plan":if(confirm("Delete this planned session? Existing workout records will remain.")){db.plans=db.plans.filter(p=>p.id!==id);saveData();renderAll();}break;case "edit-log":editLog(id);break;case "delete-log":if(confirm("Delete this workout record?")){db.logs=db.logs.filter(log=>log.id!==id);saveData();renderAll();}break;case "cancel-reminder":if(confirm("Cancel this reminder?")){const timer=reminderTimers.get(id);if(timer)clearTimeout(timer);db.reminders=db.reminders.filter(r=>r.id!==id);saveData();renderReminders();}break;}}function setInitialDates(){byId("log-date").value=displayInputDate(localDate());const future=new Date(Date.now()+3600000);future.setMinutes(0,0,0);future.setHours(future.getHours()+1);byId("reminder-date").value=displayInputDate(localDate(future));byId("reminder-time-hour").value=String(future.getHours()).padStart(2,"0");byId("reminder-time-minute").value=String(future.getMinutes()).padStart(2,"0");}
 
 byId("show-login").addEventListener("click",()=>setAuthMode("login"));
 byId("show-register").addEventListener("click",()=>setAuthMode("register"));
@@ -214,6 +255,6 @@ async function readJson(response){const payload=await response.json().catch(()=>
 function decodeVapidKey(value){const padded=value.replace(/-/g,"+").replace(/_/g,"/");const raw=atob(padded+"=".repeat((4-padded.length%4)%4));return Uint8Array.from(raw,c=>c.charCodeAt(0));}
 byId("subscribe-button").addEventListener("click",async()=>{setStatus("push-status","Connecting to the test server…");try{if(!("serviceWorker" in navigator)||!("PushManager" in window))throw new Error("Web Push is unavailable here. Open the installed iPhone Home Screen app.");if(Notification.permission!=="granted"){const permission=await Notification.requestPermission();if(permission!=="granted")throw new Error("Notification permission was not granted.");}const base=getServerBase();const keyData=await readJson(await fetch(base+"/api/vapid-public-key"));const registration=await navigator.serviceWorker.ready;let subscription=await registration.pushManager.getSubscription();if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeVapidKey(keyData.publicKey)});const saved=await readJson(await fetch(base+"/api/subscribe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(subscription)}));setStatus("push-status","Device subscribed. Server has "+saved.subscriptionCount+" test subscription(s).", "success");}catch(error){setStatus("push-status","Subscription failed: "+error.message,"error");}});
 byId("send-test-button").addEventListener("click",async()=>{setStatus("push-status","Sending a test push…");try{const base=getServerBase();const token=byId("test-token").value;if(!token)throw new Error("Enter the private test token configured on your push server.");const result=await readJson(await fetch(base+"/api/send-test",{method:"POST",headers:{Authorization:"Bearer "+token}}));setStatus("push-status","Server accepted the push for "+result.sent+" device(s). Check iPhone Notification Centre.","success");}catch(error){setStatus("push-status","Push failed: "+error.message,"error");}});
-renderExerciseOptions();renderLibrary("");setInitialDates();restoreReminderTimers();
+renderExerciseOptions();renderLibrary("");renderTimeOptions();setInitialDates();restoreReminderTimers();
 if("serviceWorker" in navigator){navigator.serviceWorker.register("./service-worker.js",{scope:"./"}).catch(error=>console.error("Service worker registration failed",error));}
 if(getCurrentUser())showApp();else showAuth();
